@@ -104,3 +104,7 @@ go test ./...
 ```
 
 The integration test serves one second of silence and cover art over local HTTP, then checks the downloaded file with ffprobe. Use `go test -short ./...` to skip it.
+
+## License
+
+Licensed under the [MIT License](LICENSE).
