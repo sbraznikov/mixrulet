@@ -12,8 +12,8 @@ import (
 )
 
 func main() {
-	dry := flag.Bool("dry-run", false, "показать выбор без скачивания")
-	version := flag.Bool("version", false, "показать версию")
+	dry := flag.Bool("dry-run", false, "preview matching tracks without downloading audio")
+	version := flag.Bool("version", false, "print the version and exit")
 	flag.Parse()
 	if *version {
 		fmt.Println("mixrulet 0.1.0")
@@ -36,7 +36,7 @@ func main() {
 	}
 }
 
-var partial = fmt.Errorf("синхронизация завершена с ошибками")
+var partial = fmt.Errorf("sync completed with errors")
 
 func run(home string, dry bool, now time.Time) error {
 	c, err := readConfig(filepath.Join(home, ".config/mixrulet/config.toml"), home)
@@ -62,7 +62,7 @@ func run(home string, dry bool, now time.Time) error {
 		}
 		defer lock.Close()
 		if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-			return fmt.Errorf("библиотека занята: %w", err)
+			return fmt.Errorf("library is busy: %w", err)
 		}
 	}
 	data, err := os.ReadFile(r.archive)

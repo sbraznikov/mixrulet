@@ -1,6 +1,6 @@
 directory = "~/Music/Mixes"
 days = 7
-limit = 50 # Первые записи канала. 0 отключает лимит.
+limit = 50 # Maximum entries per channel. Set to 0 for no limit.
 
 [audio]
 selector = "ba/b"
@@ -9,9 +9,9 @@ format = "best"
 
 [filters]
 min_duration = "20m"
-keywords = ["mix", "set", "session", "микс", "сет"]
+keywords = ["mix", "set", "session"]
 
-# Раскомментируй нужные блоки и замени ссылки своими.
+# Uncomment the blocks you need and replace the example URLs.
 # [[sources]]
 # url = "https://www.youtube.com/@example/videos"
 # [sources.filters]

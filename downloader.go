@@ -145,7 +145,7 @@ func (r runner) process(s source) bool {
 				return
 			}
 			if !strings.HasPrefix(link, "https://") && !strings.HasPrefix(link, "http://") {
-				problem(e.ID, fmt.Errorf("нет ссылки на запись"))
+				problem(e.ID, fmt.Errorf("missing track URL"))
 				return
 			}
 			if missing {
@@ -166,13 +166,13 @@ func (r runner) process(s source) bool {
 					return
 				}
 				if missing {
-					problem(e.ID, fmt.Errorf("не хватает метаданных"))
+					problem(e.ID, fmt.Errorf("missing required metadata"))
 					return
 				}
 			}
 		}
 		if e.ID == "" {
-			problem(link, fmt.Errorf("нет идентификатора"))
+			problem(link, fmt.Errorf("missing track ID"))
 			return
 		}
 		if !r.dry {
@@ -188,7 +188,7 @@ func (r runner) process(s source) bool {
 	if err != nil {
 		problem("", err)
 	}
-	fmt.Printf("%s: выбрано %d, пропущено %d, ошибок %d\n", s.Name, selected, skipped, failed)
+	fmt.Printf("%s: %d selected, %d skipped, %d errors\n", s.Name, selected, skipped, failed)
 	return failed == 0
 }
 
@@ -205,7 +205,7 @@ func (r runner) download(link string) error {
 	err := cmd.Run()
 	_, detail, postprocess := strings.Cut(log.String(), "ERROR: Postprocessing:")
 	if err != nil && postprocess && strings.Contains(strings.ToLower(detail), "thumbnail") {
-		fmt.Fprintln(os.Stderr, "повтор без обложки")
+		fmt.Fprintln(os.Stderr, "retrying without artwork")
 		return command(append(args, "--", link)...).Run()
 	}
 	return err

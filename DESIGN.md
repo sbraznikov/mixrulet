@@ -1,96 +1,48 @@
-# mixrulet — технический дизайн MVP
+# How mixrulet works
 
-Go CLI на Mac mini пополняет локальную библиотеку по cron. Для свежих миксов пользователь запускает `cliamp ~/Music/Mixes/recent.m3u`, для всей коллекции — `cliamp ~/Music/Mixes`. Программа работает с материалами, которые пользователь вправе скачивать.
+Mixrulet runs once per invocation. Cron can schedule it on macOS, and a local player can open the resulting playlist independently. The [README](README.md) covers installation and [configuration](config.example.toml).
 
-## Плейлист recent.m3u
+## Source selection
 
-Свежими считаются миксы, добавленные в библиотеку сегодня и за шесть предыдущих календарных дней по времени Mac. Это окно задаёт параметр `days`. Старая запись по прямой ссылке попадёт в плейлист в день загрузки. Дата публикации по-прежнему используется для отбора из коллекций и сохраняется в тегах.
+Mixrulet reads `~/.config/mixrulet/config.toml` and infers the source type from each URL unless the user specifies `kind`.
 
-После каждого запуска, даже без новых загрузок, программа заново собирает плейлист из готовых аудиофайлов mixrulet. Дату добавления берём из начала имени файла. Сортируем по убыванию даты, внутри дня — по имени. Старые записи исчезают только из плейлиста. База данных и кеш не нужны.
+| Source | Scan depth | Publication window | Title and duration filters |
+| --- | --- | --- | --- |
+| YouTube channel or SoundCloud profile | First 50 entries by default | Last 7 days | Both apply |
+| YouTube playlist or SoundCloud set | Entire list | Last 7 days | Both apply |
+| Direct track link | One entry | Any date | Skipped |
 
-Файл в UTF-8 содержит по одному относительному пути на строку. [cliamp 2.3.0](https://github.com/bjarneo/cliamp/blob/v2.3.0/resolve/m3u.go#L122-L136) разрешает пути относительно каталога плейлиста. Пишем во временный файл рядом и заменяем плейлист через rename. Если свежих миксов нет, сохраняем пустой список. При ошибке чтения каталога или записи сохраняем предыдущий плейлист.
+The channel limit trades coverage for speed. Set `limit = 0` to scan all entries. Playlists can be unordered, so an old entry never ends a scan. The publication date belongs to the recording, regardless of when someone added it to a playlist.
 
-## Правила отбора
+Each source inherits the global filters. A field in `[sources.filters]` replaces only that field. An empty keyword list disables title matching. Matching ignores case and treats punctuation and spaces as word boundaries, so “Sunset” does not match “set”. The duration threshold is inclusive.
 
-| Источник | Дата публикации | Длительность и название |
-|---|---|---|
-| Канал YouTube или профиль SoundCloud | Последние 7 дней | Оба условия обязательны |
-| Плейлист YouTube или сет SoundCloud | Последние 7 дней | Оба условия обязательны |
-| Прямая ссылка на запись | Любая | Оба фильтра отключены |
+The run captures the current time once. With an exact timestamp, the default window covers the previous 168 hours through that instant. With only a publication date, it covers today and the previous six UTC dates. Collection scans skip active and upcoming live streams.
 
-Старые файлы остаются навсегда. Для плейлистов учитывается публикация самой записи, даже если её добавили в список вчера. Порядок записей произвольный, поэтому первая старая запись не завершает обход.
+## Processing a run
 
-Источники добавляются, меняются и удаляются только через `~/.config/mixrulet/config.toml`
+1. Validate the configuration and locate yt-dlp, ffmpeg, and ffprobe. A regular run creates the library and state directories and takes a nonblocking file lock to prevent overlapping writes.
+2. Load `~/.local/share/mixrulet/archive.txt` and process sources sequentially. Go invokes yt-dlp directly with `--ignore-config` so personal yt-dlp settings do not affect the run.
+3. Stream collection entries as JSON with `--flat-playlist --lazy-playlist --dump-json`. Skip archived entries and reject clear mismatches before fetching more details. If a candidate lacks required fields, request its full metadata. Report any remaining gaps and leave the entry eligible for a later run.
+4. For direct links, use `--no-playlist` and limit extraction to one item. Check the archive even when filters are disabled.
+5. Download each match into the library, staging temporary files in `.tmp`. yt-dlp records successful downloads in its archive. The extractor and track ID identify duplicates across sources on the same platform. Copies on different platforms have separate IDs.
+6. Rebuild the playlist and report counts for each source. A failed track or source does not prevent the remaining work.
 
-```toml
-directory = "~/Music/Mixes"
-days = 7
-limit = 50
+A dry run performs discovery and filtering without writing files. Its in-memory set also suppresses duplicate matches during the preview.
 
-[audio]
-selector = "ba/b"
-format = "best"
-# quality = "0"
+## Audio and artwork
 
-[filters]
-min_duration = "20m"
-keywords = ["mix", "set", "session", "микс", "сет"]
+The default options are `-f "ba/b" -x --audio-format best --embed-metadata --embed-thumbnail`. yt-dlp uses ffprobe to inspect the stream and FFmpeg to extract audio, copying the stream when possible. Mixrulet passes `--audio-quality` only when configured.
 
-[[sources]]
-name = "Канал"
-kind = "channel"
-url = "https://www.youtube.com/@example/videos"
+Available metadata and artwork depend on the source and output container. If yt-dlp reports a thumbnail postprocessing error, mixrulet retries without embedding artwork.
 
-[sources.filters]
-min_duration = "45m"
+## Building recent.m3u
 
-[[sources]]
-name = "Плейлист"
-kind = "collection"
-url = "https://soundcloud.com/example/sets/example"
+The local date at the start of the filename records when the mix entered the library. The platform and ID distinguish recordings with the same title.
 
-[[sources]]
-name = "Отдельная запись"
-kind = "track"
-url = "https://www.youtube.com/watch?v=EXAMPLE"
+```text
+2026-12-26 - Artist - Winter Mix [Youtube-ID].m4a
 ```
 
-- Коллекция наследует глобальные фильтры. Вложенная таблица `[sources.filters]` меняет только указанные поля. Список ключевых слов заменяется целиком. В примере для канала действует порог 45 минут и глобальные слова, для плейлиста — 20 минут и те же слова. Прямые ссылки обходят все фильтры, проверка дублей сохраняется.
-- Для коллекций длительность должна быть не меньше порога. В названии достаточно любого ключевого слова без учёта регистра. Сравниваем целые слова или последовательности слов, разделяя по пробелам и пунктуации. Так «Sunset» не совпадёт с «set». Пустой список отключает проверку названия.
-- Время запуска фиксируем один раз. При наличии точного времени принимаем публикации от 168 часов назад до текущего момента включительно. Если известен только день, берём сегодня и шесть предыдущих дат по UTC. Будущие премьеры и активные трансляции пропускаем.
-- Если данных для обязательной проверки не хватает, запрашиваем полные метаданные записи. Если их по-прежнему нет, сообщаем причину пропуска и повторяем проверку при следующем запуске.
-- Тип определяется автоматически. Для channel берём первые limit записей (0 отключает ограничение), для collection обходим весь список. Явный тип источника устраняет неоднозначность ссылок на видео с параметром списка. Для track передаём yt-dlp флаг `--no-playlist`.
+Every regular run scans the library for completed audio files matching this naming pattern. By default, the playlist includes today and the previous six local calendar dates. The same `days` setting controls both this window and the publication window. Entries are sorted by descending date, then alphabetically within each day.
 
-## Запуск mixrulet
-
-1. Развернуть домашний каталог, проверить конфигурацию и зависимости. Взять неблокирующую файловую блокировку на время запуска. Второй процесс завершится с сообщением о занятой библиотеке.
-2. Последовательно обходить источники через `os/exec` без оболочки. Использовать `yt-dlp --ignore-config --flat-playlist --dump-json` для коллекций. Читать JSON построчно. Для отдельных записей и уточнения полей использовать `--no-playlist --dump-json`. Не загружать аудио при просмотре метаданных.
-3. Проверить историю по паре extractor_key и id, затем применить фильтры. Пропуски по фильтрам в историю не попадают. Одна запись в двух источниках одной платформы сохраняется один раз. Копии на разных платформах считаются разными.
-4. Для каждой принятой записи вызвать yt-dlp с `--ignore-config --no-playlist -f "ba/b" -x --audio-format best --embed-metadata --embed-thumbnail --download-archive FILE`. Селектор и формат берутся из раздела `[audio]`. Передавать `--audio-quality` только при заданном `quality`. Эта настройка влияет на перекодирование. Общий архив успешных загрузок хранить в `~/.local/share/mixrulet/archive.txt`. Обновлением архива управляет yt-dlp. Удалённый вручную файл автоматически не восстанавливается.
-5. Все готовые файлы помещать прямо в каталог библиотеки. Имя начинается с локальной даты добавления. Пример — `2026-12-26 - Artist - Winter Mix [Youtube-ID].m4a`. Платформа и ID защищают от совпадений названий. Для отсутствующих полей использовать запасные значения. Временные файлы держать отдельно от готовых.
-6. Обновить `recent.m3u`. Вывести счётчики по источникам и причины ошибок. При ошибке одной записи продолжить обработку остальных. Завершиться с кодом 1 при частичной ошибке, 2 при ошибке конфигурации или окружения, 0 при успешном запуске.
-
-## Аудио и обложки
-
-Для извлечения аудио (`-x`) yt-dlp вызывает ffprobe для определения кодека и FFmpeg для обработки потока. Когда формат позволяет, поток копируется без перекодирования. FFmpeg также используется для записи метаданных. Способ встраивания обложки зависит от контейнера. Go запускает yt-dlp и не управляет конвертацией напрямую.
-
-По умолчанию сохраняем лучшее доступное аудио без принудительного преобразования в единый кодек. Разрешаем значения, которые поддерживает установленный yt-dlp для `--audio-format`. Запрашиваем название, исполнителя с заменой на автора канала, дату, исходный URL и встроенную обложку. Проверяем результат через ffprobe на тестовых файлах. Если обложки нет или контейнер не поддерживает нужное поле, сохраняем аудио и выводим предупреждение. При ошибке обработки обложки повторяем без неё только после проверки причины ошибки.
-
-Справка — [yt-dlp](https://github.com/yt-dlp/yt-dlp#post-processing-options) и [cliamp](https://github.com/bjarneo/cliamp#installation).
-
-## Интерфейс и cron
-
-- `mixrulet` проверяет источники, пополняет библиотеку и обновляет плейлист.
-- `mixrulet --dry-run` показывает результат отбора без изменения библиотеки, архива и плейлиста.
-- `mixrulet --version` выводит версию.
-
-Пример ежедневного запуска в 09:00 по времени Mac после установки бинарника в ~/.local/bin.
-
-```cron
-PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
-0 9 * * * "$HOME/.local/bin/mixrulet" >> "$HOME/Library/Logs/mixrulet.log" 2>&1
-```
-
-## Проверки MVP
-
-Проверить фильтры, дубли, прямые ссылки и повтор после ошибки. Для плейлиста проверить границу недели, порядок, пробелы и кириллицу в путях, повторный запуск без загрузок и сохранность старых аудиофайлов. Для проверки тегов, обложки и воспроизведения в cliamp использовать собственные тестовые записи.
+The UTF-8 playlist contains one relative path per line. [cliamp resolves these paths relative to the playlist](https://github.com/bjarneo/cliamp/blob/v2.3.0/resolve/m3u.go#L122-L136). Mixrulet writes a temporary file in the same directory and renames it over `recent.m3u` only after a successful close. An empty selection produces an empty playlist. Older recordings stay on disk.

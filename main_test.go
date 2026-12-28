@@ -56,8 +56,8 @@ case "$*" in
  *--flat-playlist*)
  echo '{"id":"old","ie_key":"Youtube","title":"Old Mix","duration":3600,"upload_date":"20261221"}'
  echo '{"id":"bad","ie_key":"Youtube","title":"Sunset","duration":3600}'
- echo '{"id":"ok","ie_key":"Youtube","url":"https://example.org/ok","title":"МИКС 1","duration":1200}';;
- *) echo '{"id":"ok","extractor_key":"Youtube","title":"МИКС 1","duration":1200,"upload_date":"20261222"}';;
+ echo '{"id":"ok","ie_key":"Youtube","url":"https://example.org/ok","title":"MIX 1","duration":1200}';;
+ *) echo '{"id":"ok","extractor_key":"Youtube","title":"MIX 1","duration":1200,"upload_date":"20261222"}';;
 esac`)
 	t.Setenv("HOME", home)
 	t.Setenv("PATH", home+"/bin:"+os.Getenv("PATH"))
@@ -82,7 +82,7 @@ esac`)
 
 func TestPlaylist(t *testing.T) {
 	dir := t.TempDir()
-	names := []string{"2026-12-28 - Микс 1 [Youtube-a].opus", "2026-12-22 - A [Soundcloud-2].mp3", "2026-12-21 - Old [Youtube-x].m4a", "2026-12-28 - Unfinished [Youtube-y].mp3.part"}
+	names := []string{"2026-12-28 - Mix 1 🎧 [Youtube-a].opus", "2026-12-22 - A [Soundcloud-2].mp3", "2026-12-21 - Old [Youtube-x].m4a", "2026-12-28 - Unfinished [Youtube-y].mp3.part"}
 	for _, n := range names {
 		put(t, filepath.Join(dir, n), "")
 	}

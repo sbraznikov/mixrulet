@@ -1,18 +1,20 @@
 # mixrulet
 
-**Свежие миксы из YouTube и SoundCloud в одном локальном плейлисте.**
+**Keep a local playlist of fresh mixes from YouTube and SoundCloud.**
 
-Утилита для macOS проверяет каналы, профили и плейлисты через [yt-dlp](https://github.com/yt-dlp/yt-dlp), сохраняет аудио в `~/Music/Mixes` и обновляет `recent.m3u`. Настройте запуск по расписанию один раз, а для прослушивания открывайте плейлист в [cliamp](https://github.com/bjarneo/cliamp) или другом плеере с поддержкой M3U.
+Mixrulet checks your favorite channels, profiles, and playlists with [yt-dlp](https://github.com/yt-dlp/yt-dlp). It saves audio to `~/Music/Mixes` and rebuilds `recent.m3u` on each run. Older files stay in your library.
+
+Schedule a daily run, then open the playlist in any M3U player. With [cliamp](https://github.com/bjarneo/cliamp), you can shuffle this week's additions with one command.
 
 ```sh
 cliamp --shuffle ~/Music/Mixes/recent.m3u
 ```
 
-[Установка](#установка) · [Настройки](#настройки) · [Расписание](#расписание) · [Как устроена утилита](DESIGN.md)
+[Install](#install) · [Configure](#configure) · [Schedule](#schedule) · [Design](DESIGN.md)
 
-## Установка
+## Install
 
-Для сборки нужен Go 1.23 или новее. Для загрузки и обработки аудио нужны yt-dlp, FFmpeg и ffprobe. Для YouTube рекомендуется установить Deno. Пример для macOS с Homebrew на машине, где эти зависимости ещё не установлены.
+Build on macOS with Go 1.23 or later. Mixrulet needs yt-dlp, FFmpeg, and ffprobe on your PATH. Deno is recommended for YouTube. If you use Homebrew, you can install the dependencies and build from source as follows.
 
 ```sh
 brew install go yt-dlp ffmpeg deno
@@ -24,7 +26,11 @@ cp -n config.example.toml ~/.config/mixrulet/config.toml
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Добавьте в конец `~/.config/mixrulet/config.toml` по блоку на источник. Замените примеры своими ссылками. Скачивайте только записи, на которые у вас есть разрешение.
+The export applies to the current shell. Add it to your shell profile if needed. Install cliamp separately if you want to use the playback commands below.
+
+## First run
+
+Append one block per source to `~/.config/mixrulet/config.toml`. Replace the examples with your own URLs. Only download recordings you have permission to save.
 
 ```toml
 [[sources]]
@@ -34,39 +40,39 @@ url = "https://www.youtube.com/@example/videos"
 url = "https://soundcloud.com/example/sets/example"
 ```
 
-Сначала проверьте выборку. Команда `--dry-run` запрашивает метаданные и показывает подходящие записи, оставляя библиотеку, историю и плейлист без изменений.
+Preview the matches, then download them. The preview fetches metadata and leaves your library, download history, and playlist untouched.
 
 ```sh
 mixrulet --dry-run
 mixrulet
 ```
 
-Откройте `~/Music/Mixes/recent.m3u` в плеере. Для прослушивания всей коллекции в cliamp используйте `cliamp ~/Music/Mixes`. Сам плеер устанавливается отдельно.
+Open `~/Music/Mixes/recent.m3u` for recent additions or run `cliamp ~/Music/Mixes` to play the full library.
 
-## Настройки
+## Configure
 
-В конфиге достаточно указать источники. Остальные параметры берутся из значений по умолчанию.
+Only the source URLs are required. The [example configuration](config.example.toml) shows the defaults and per-source overrides.
 
-| Параметр | По умолчанию | Что меняет |
+| Setting | Default | Purpose |
 | --- | --- | --- |
-| `directory` | `~/Music/Mixes` | Каталог аудиофайлов и плейлиста |
-| `days` | `7` | Период отбора публикаций и обновления плейлиста |
-| `limit` | `50` | Сколько первых записей проверять у каждого канала. Значение `0` снимает лимит |
-| `filters.min_duration` | `"20m"` | Минимальная длительность |
-| `filters.keywords` | `["mix", "set", "session", "микс", "сет"]` | В названии должно встретиться хотя бы одно целое слово из списка. `[]` отключает проверку |
-| `audio.selector` | `"ba/b"` | Выбор исходного потока для yt-dlp |
-| `audio.format` | `"best"` | Формат выходного аудио |
-| `audio.quality` | не задано | Качество при перекодировании, например `"192K"` |
+| `directory` | `~/Music/Mixes` | Audio and playlist destination |
+| `days` | `7` | Publication window and playlist window |
+| `limit` | `50` | Maximum entries checked per channel. Set to `0` for unlimited scans |
+| `filters.min_duration` | `"20m"` | Minimum track length |
+| `filters.keywords` | `["mix", "set", "session"]` | Match any whole word or phrase in the title, ignoring case. Use `[]` to disable |
+| `audio.selector` | `"ba/b"` | [yt-dlp format selector](https://github.com/yt-dlp/yt-dlp#format-selection) |
+| `audio.format` | `"best"` | Output audio format |
+| `audio.quality` | Unset | Encoding quality when converting audio, such as `"192K"` |
 
-**Дата публикации** определяет, какие записи скачать из канала или плейлиста. Прямые ссылки обходят фильтры. **Дата добавления** определяет, что попадёт в `recent.m3u`. Если сегодня добавить по ссылке микс десятилетней давности, он будет в начале списка. Через неделю запись исчезнет из плейлиста, а файл останется на диске.
+**Publication date** determines which tracks qualify for download from a channel or playlist. **Date added** determines which files appear in `recent.m3u`. For example, a ten-year-old mix downloaded today from a direct link appears near the top of the playlist. A week later, the file stays on disk and drops out of the playlist.
 
-Тип источника определяется по URL. Его можно указать явно в блоке `[[sources]]`.
+Mixrulet infers the source type from its URL. Set `kind` inside a source block to override it.
 
-- `kind = "track"` — одна запись.
-- `kind = "channel"` — канал или профиль. Если новых публикаций больше лимита, часть можно пропустить.
-- `kind = "collection"` — плейлист или сет без ограничения числа записей. Укажите этот тип для короткой ссылки SoundCloud на плейлист.
+- `"track"` handles a direct link and skips the date, duration, and title filters.
+- `"channel"` checks the first entries in the order the platform returns them. Increase `limit` for prolific channels.
+- `"collection"` scans an entire playlist or set. Use this explicitly for shortened SoundCloud playlist links.
 
-Для отдельного источника можно переопределить один или оба фильтра. Например, брать из плейлиста все записи от 45 минут независимо от названия.
+Override either filter for a single source. This example accepts any title and requires at least 45 minutes of audio.
 
 ```toml
 [[sources]]
@@ -77,26 +83,24 @@ min_duration = "45m"
 keywords = []
 ```
 
-[Пример конфигурации](config.example.toml) · [Форматы yt-dlp](https://github.com/yt-dlp/yt-dlp#format-selection)
+## Schedule
 
-## Расписание
-
-Для запуска каждый день в 09:00 на Mac с Homebrew добавьте в `crontab -e` следующие строки.
+For a daily run at 09:00 on macOS with Homebrew, add these lines using `crontab -e`.
 
 ```cron
 PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
 0 9 * * * "$HOME/.local/bin/mixrulet" >> "$HOME/Library/Logs/mixrulet.log" 2>&1
 ```
 
-История загрузок хранится в `~/.local/share/mixrulet/archive.txt`. Удаление аудиофайла не сбрасывает историю. Повторный запуск обновляет плейлист, даже если новых записей нет.
+The download archive lives at `~/.local/share/mixrulet/archive.txt`. Deleting an audio file leaves its archive entry intact. Every regular run refreshes the playlist, even when there are no new downloads.
 
-Код выхода `0` означает успех, `1` — частичный сбой, `2` — ошибку настройки или запуска.
+Exit codes are `0` for success, `1` for a partial failure, and `2` for a setup or startup error.
 
-## Проверка сборки
+## Tests
 
 ```sh
 go vet ./...
 go test ./...
 ```
 
-Интеграционный тест поднимает локальную HTTP-страницу с секундой тишины и обложкой, затем проверяет теги и обложку через ffprobe. Для запуска без этого теста используйте `go test -short ./...`.
+The integration test serves one second of silence and cover art over local HTTP, then checks the downloaded file with ffprobe. Use `go test -short ./...` to skip it.

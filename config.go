@@ -43,22 +43,22 @@ func readConfig(path, home string) (config, error) {
 		c.Directory = filepath.Join(home, c.Directory[2:])
 	}
 	if !filepath.IsAbs(c.Directory) || c.Days < 1 || c.Days > 36500 || c.Limit < 0 {
-		return c, fmt.Errorf("проверьте directory, days и limit")
+		return c, fmt.Errorf("use an absolute directory, days between 1 and 36500, and a nonnegative limit")
 	}
 	if len(c.Sources) == 0 {
-		return c, fmt.Errorf("добавьте [[sources]] в %s", path)
+		return c, fmt.Errorf("add at least one [[sources]] block to %s", path)
 	}
 	if c.Filters.Min == "" {
 		c.Filters.Min = "20m"
 	}
 	if c.Filters.Keywords == nil {
-		c.Filters.Keywords = []string{"mix", "set", "session", "микс", "сет"}
+		c.Filters.Keywords = []string{"mix", "set", "session"}
 	}
 	for i := range c.Sources {
 		s := &c.Sources[i]
 		u, err := url.Parse(s.URL)
 		if err != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") {
-			return c, fmt.Errorf("неверный URL источника %d", i+1)
+			return c, fmt.Errorf("invalid URL for source %d", i+1)
 		}
 		if s.Name == "" {
 			s.Name = s.URL
@@ -69,7 +69,7 @@ func readConfig(path, home string) (config, error) {
 		switch s.Kind {
 		case "channel", "collection", "track":
 		default:
-			return c, fmt.Errorf("%s: неизвестный kind %q", s.Name, s.Kind)
+			return c, fmt.Errorf("%s: unknown source kind %q", s.Name, s.Kind)
 		}
 		if s.Filters.Min == "" {
 			s.Filters.Min = c.Filters.Min
@@ -79,7 +79,7 @@ func readConfig(path, home string) (config, error) {
 		}
 		d, err := time.ParseDuration(s.Filters.Min)
 		if err != nil || d < 0 {
-			return c, fmt.Errorf("%s: неверный min_duration", s.Name)
+			return c, fmt.Errorf("%s: invalid min_duration", s.Name)
 		}
 		s.Filters.duration = d.Seconds()
 	}
