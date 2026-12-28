@@ -1,0 +1,26 @@
+directory = "~/Music/Mixes"
+days = 7
+limit = 50 # Первые записи канала. 0 отключает лимит.
+
+[audio]
+selector = "ba/b"
+format = "best"
+# quality = "0"
+
+[filters]
+min_duration = "20m"
+keywords = ["mix", "set", "session", "микс", "сет"]
+
+# Раскомментируй нужные блоки и замени ссылки своими.
+# [[sources]]
+# url = "https://www.youtube.com/@example/videos"
+# [sources.filters]
+# min_duration = "45m"
+
+# [[sources]]
+# url = "https://soundcloud.com/example/sets/example"
+# [sources.filters]
+# keywords = []
+
+# [[sources]]
+# url = "https://youtu.be/EXAMPLE"
